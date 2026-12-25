@@ -1,12 +1,12 @@
 // Apre i file cifrati al volo. I nomi veri stanno nell'elenco m.bin, cifrato anche lui; i file gia' scaricati restano nel browser, cifrati.
-const BASE=new URL('./',self.location).pathname,LIBERI=new Set(['','index.html','porta.js','sw.js','m.bin','sale.json','404.html'])
+const BASE=new URL('./',self.location).pathname,LIBERI=new Set(['','index.html','porta.js','sw.js','m.bin','404.html'])
 let elenco,chiave
 self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
 const dorme=t=>new Promise(k=>setTimeout(k,t))
 // Uno scaricamento ogni tanto cade, anche a meta': quattro tentativi prima di arrendersi. Un 404 non si riprova, vuol dire che e' uscita una versione nuova.
 async function scarica(u,o){for(let n=0;;n++){let r;try{r=await fetch(u,o);if(r.ok)return await r.arrayBuffer()}catch(e){if(n>2)throw e}if(r&&(r.status===404||n>2))throw Error(r.status);await dorme(500*2.4**n)}}
 const prendi=()=>new Promise((k,e)=>{const r=indexedDB.open('porta',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onerror=()=>e(r.error);r.onsuccess=()=>{const q=r.result.transaction('c').objectStore('c').get('chiave');q.onsuccess=()=>{r.result.close();k(q.result)};q.onerror=()=>e(q.error)}})
-// Se non si apre, la password puo' essere cambiata mentre questo programma era gia' acceso: si rilegge la chiave e si riprova.
+// Se non si apre, la chiave puo' essere cambiata mentre questo programma era gia' acceso: si rilegge la chiave e si riprova.
 const chiaro=async b=>{const x=()=>crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},chiave,b.slice(12));chiave??=await prendi();try{return await x()}catch{chiave=await prendi();return x()}}
 async function apri(b){return new Response(new Blob([await chiaro(b)]).stream().pipeThrough(new DecompressionStream('gzip')))}
 async function leggi(){elenco=await(await apri(await scarica(BASE+'m.bin',{cache:'no-store'}))).json()
