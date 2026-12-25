@@ -6,7 +6,9 @@ const dorme=t=>new Promise(k=>setTimeout(k,t))
 // Uno scaricamento ogni tanto cade, anche a meta': quattro tentativi prima di arrendersi. Un 404 non si riprova, vuol dire che e' uscita una versione nuova.
 async function scarica(u,o){for(let n=0;;n++){let r;try{r=await fetch(u,o);if(r.ok)return await r.arrayBuffer()}catch(e){if(n>2)throw e}if(r&&(r.status===404||n>2))throw Error(r.status);await dorme(500*2.4**n)}}
 const prendi=()=>new Promise((k,e)=>{const r=indexedDB.open('porta',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onerror=()=>e(r.error);r.onsuccess=()=>{const q=r.result.transaction('c').objectStore('c').get('chiave');q.onsuccess=()=>{r.result.close();k(q.result)};q.onerror=()=>e(q.error)}})
-async function apri(b){chiave??=await prendi();return new Response(new Blob([await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},chiave,b.slice(12))]).stream().pipeThrough(new DecompressionStream('gzip')))}
+// Se non si apre, la password puo' essere cambiata mentre questo programma era gia' acceso: si rilegge la chiave e si riprova.
+const chiaro=async b=>{const x=()=>crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},chiave,b.slice(12));chiave??=await prendi();try{return await x()}catch{chiave=await prendi();return x()}}
+async function apri(b){return new Response(new Blob([await chiaro(b)]).stream().pipeThrough(new DecompressionStream('gzip')))}
 async function leggi(){elenco=await(await apri(await scarica(BASE+'m.bin',{cache:'no-store'}))).json()
  const c=await caches.open('pezzi'),vivi=new Set(Object.values(elenco).map(x=>new URL(BASE+'d/'+x[0],self.location).href));for(const r of await c.keys())if(!vivi.has(r.url))await c.delete(r)}
 async function dai(nome){
