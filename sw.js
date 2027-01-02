@@ -7,8 +7,11 @@ const dorme=t=>new Promise(k=>setTimeout(k,t))
 async function scarica(u,o){for(let n=0;;n++){let r;try{r=await fetch(u,o);if(r.ok)return await r.arrayBuffer()}catch(e){if(n>2)throw e}if(r&&(r.status===404||n>2))throw Error(r.status);await dorme(500*2.4**n)}}
 const prendi=()=>new Promise((k,e)=>{const r=indexedDB.open('porta',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onerror=()=>e(r.error);r.onsuccess=()=>{const q=r.result.transaction('c').objectStore('c').get('chiave');q.onsuccess=()=>{r.result.close();k(q.result)};q.onerror=()=>e(q.error)}})
 // Se non si apre, la chiave puo' essere cambiata mentre questo programma era gia' acceso: si rilegge la chiave e si riprova.
-const chiaro=async b=>{const x=()=>crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},chiave,b.slice(12));chiave??=await prendi();try{return await x()}catch{chiave=await prendi();return x()}}
-async function apri(b){return new Response(new Blob([await chiaro(b)]).stream().pipeThrough(new DecompressionStream('gzip')))}
+const chiaro=async b=>{const x=()=>crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},chiave,b.slice(12));chiave??=await prendi().catch(()=>{});try{return await x()}catch(g){const k=await prendi().catch(()=>{});if(!k)throw Error(chiave?'apertura':'chiave');chiave=k;return x()}}
+// La pagina d'ingresso consegna la chiave anche a mano: su certi Safari questo programma non riesce a leggerla dal magazzino del browser.
+self.addEventListener('message',e=>{if(e.data?.chiave){chiave=e.data.chiave;e.ports[0]?.postMessage(1)}})
+// Il file si apre tutto prima di consegnarlo: passarlo a flusso, su Safari, puo' lasciare la pagina appesa.
+async function apri(b){return new Response(await new Response(new Blob([await chiaro(b)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 async function leggi(){elenco=await(await apri(await scarica(BASE+'m.bin',{cache:'no-store'}))).json()
  const c=await caches.open('pezzi'),vivi=new Set(Object.values(elenco).map(x=>new URL(BASE+'d/'+x[0],self.location).href));for(const r of await c.keys())if(!vivi.has(r.url))await c.delete(r)}
 async function dai(nome){
@@ -23,4 +26,4 @@ async function pezzo(x){
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==self.location.origin)return
  if(u.pathname==='/vivo')return e.respondWith(new Response(null,{status:204}))
  if(!u.pathname.startsWith(BASE))return;const n=decodeURIComponent(u.pathname.slice(BASE.length));if(LIBERI.has(n)||n.startsWith('d/'))return
- e.respondWith(dai(n).catch(()=>e.request.mode==='navigate'?Response.redirect(BASE+'index.html'):new Response('',{status:500})))})
+ e.respondWith(dai(n).catch(x=>e.request.mode==='navigate'?Response.redirect(BASE+'index.html?'+new URLSearchParams({...(u.searchParams.get('stanza')&&{stanza:u.searchParams.get('stanza')}),guasto:String(x?.message||x).slice(0,60)})):new Response('',{status:500})))})
